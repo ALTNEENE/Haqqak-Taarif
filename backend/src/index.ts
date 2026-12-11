@@ -10,12 +10,20 @@ import adminRoutes from './routes/admin.routes.js';
 const PORT = Number(process.env.PORT) || 5000;
 const app = express();
 
+const allowedOrigins = Array.from(
+  new Set(
+    [
+      process.env.FRONTEND_URL,
+      'https://traffic-violation-frontend.onrender.com',
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+    ].filter(Boolean) as string[],
+  ),
+);
+
 app.use(
   cors({
-    origin: [
-      process.env.FRONTEND_URL ||
-      'https://traffic-violation-frontend.onrender.com'
-    ],
+    origin: allowedOrigins,
     credentials: true,
   }),
 );

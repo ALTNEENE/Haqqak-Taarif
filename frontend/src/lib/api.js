@@ -1,4 +1,5 @@
 const STORAGE_KEY = 'haqqak_taarif_token';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 export function getStoredToken() {
   return localStorage.getItem(STORAGE_KEY);
@@ -20,7 +21,7 @@ export async function apiRequest(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const res = await fetch(path, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
   });
