@@ -1,0 +1,316 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  OFFICER
+  ADMIN
+  USER
+}
+
+enum ViolationScope {
+  VEHICLE
+  DRIVER_IN_PERSON
+}
+
+enum ViolationStatus {
+  UNPAID
+  UNDER_APPEAL
+  PAID
+  WAIVED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+enum ChannelType {
+  BOK
+  OCASH
+}
+
+enum AppealStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ReceiptType {
+  VIOLATION_TICKET
+  PAYMENT_RECEIPT
+  APPEAL_RECEIPT
+}
+
+enum AuditSeverity {
+  INFO
+  WARNING
+  SUSPICIOUS
+}
+
+enum SudaPassSessionStatus {
+  PENDING
+  VERIFIED
+  CANCELLED
+  EXPIRED
+}
+
+model SudaPassCitizen {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  nationalNumber String   @unique
+  fullName       String
+  phone          String   @unique
+  licenseNumber  String?  @unique
+  address        String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  vehicles Vehicle[]
+}
+
+model SudaPassSession {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  txToken        String                @unique
+  nationalNumber String
+  status         SudaPassSessionStatus @default(PENDING)
+  expiresAt      DateTime
+  verifiedAt     DateTime?
+  createdAt      DateTime              @default(now())
+
+  @@index([nationalNumber, status])
+}
+
+model User {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String
+  phone           String   @unique
+  nationalNumber  String   @unique
+  badgeNumber     String?  @unique
+  passwordHash    String?
+  role            Role     @default(USER)
+  isActive        Boolean  @default(true)
+  totpSecret      String?
+  totpEnabled     Boolean  @default(false)
+  faceAuthEnabled Boolean  @default(false)
+  faceDescriptor  String?
+  passkeyEnabled  Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  vehicles            Vehicle[]
+  citizenViolations   Violation[]          @relation("CitizenViolations")
+  issuedViolations    Violation[]          @relation("OfficerViolations")
+  paymentBatches      PaymentBatch[]
+  appeals             Appeal[]             @relation("CitizenAppeals")
+  reviewedAppeals     Appeal[]             @relation("AdminReviews")
+  auditLogs           AuditLog[]
+  webAuthnCredentials WebAuthnCredential[]
+  createdInvites      OfficerInvite[]
+  issuedReceipts      Receipt[]
+}
+
+model WebAuthnCredential {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  credentialId String   @unique
+  publicKey    String
+  counter      Int      @default(0)
+  transports   String?
+  deviceName   String?
+  userId       String   @db.Uuid
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model OfficerInvite {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code           String    @unique
+  name           String
+  phone          String
+  nationalNumber String
+  badgeNumber    String    @unique
+  createdById    String    @db.Uuid
+  usedAt         DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+
+  createdBy User @relation(fields: [createdById], references: [id])
+}
+
+model Vehicle {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plateNumber       String   @unique
+  model             String?
+  color             String?
+  year              Int?
+  userId            String?  @db.Uuid
+  sudaPassCitizenId String?  @db.Uuid
+  createdAt         DateTime @default(now())
+
+  user            User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  sudaPassCitizen SudaPassCitizen? @relation(fields: [sudaPassCitizenId], references: [id], onDelete: SetNull)
+  violations      Violation[]
+
+  @@index([userId])
+  @@index([sudaPassCitizenId])
+}
+
+model ViolationType {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code        String         @unique
+  name        String
+  description String?
+  scope       ViolationScope
+  fixedAmount Decimal        @db.Decimal(12, 2)
+  isActive    Boolean        @default(true)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  violations Violation[]
+}
+
+model Violation {
+  id                  String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referenceNumber     String          @unique
+  violationTypeId     String          @db.Uuid
+  name                String
+  amount              Decimal         @db.Decimal(12, 2)
+  scope               ViolationScope
+  status              ViolationStatus @default(UNPAID)
+  vehicleId           String?         @db.Uuid
+  plateNumberSnapshot String?
+  citizenId           String          @db.Uuid
+  officerId           String          @db.Uuid
+  location            String?
+  notes               String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  violationType ViolationType @relation(fields: [violationTypeId], references: [id])
+  vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id])
+  citizen       User          @relation("CitizenViolations", fields: [citizenId], references: [id])
+  officer       User          @relation("OfficerViolations", fields: [officerId], references: [id])
+  payments      Payment[]
+  appeals       Appeal[]
+  receipts      Receipt[]
+
+  @@index([referenceNumber])
+  @@index([citizenId, status])
+  @@index([officerId, createdAt])
+}
+
+model PaymentBatch {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batchNumber    String        @unique
+  idempotencyKey String        @unique
+  citizenId      String        @db.Uuid
+  totalAmount    Decimal       @db.Decimal(12, 2)
+  channel        ChannelType   @default(BOK)
+  status         PaymentStatus @default(PENDING)
+  failureReason  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  citizen  User      @relation(fields: [citizenId], references: [id])
+  payments Payment[]
+
+  @@index([citizenId, createdAt])
+}
+
+model Payment {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  batchId         String?       @db.Uuid
+  violationId     String        @db.Uuid
+  amount          Decimal       @db.Decimal(12, 2)
+  idempotencyKey  String        @unique
+  status          PaymentStatus @default(PENDING)
+  channel         ChannelType   @default(BOK)
+  rejectionReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  batch     PaymentBatch? @relation(fields: [batchId], references: [id])
+  violation Violation     @relation(fields: [violationId], references: [id])
+  receipt   Receipt?
+
+  @@index([violationId, status])
+}
+
+model Appeal {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referenceNumber String       @unique
+  userId          String       @db.Uuid
+  violationId     String       @db.Uuid
+  reason          String
+  status          AppealStatus @default(PENDING)
+  adminResponse   String?
+  reviewedById    String?      @db.Uuid
+  reviewedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User      @relation("CitizenAppeals", fields: [userId], references: [id])
+  violation  Violation @relation(fields: [violationId], references: [id])
+  reviewedBy User?     @relation("AdminReviews", fields: [reviewedById], references: [id])
+  receipt    Receipt?
+
+  @@index([userId, status])
+  @@index([violationId])
+}
+
+model Receipt {
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  receiptNumber String      @unique
+  type          ReceiptType
+  violationId   String      @db.Uuid
+  paymentId     String?     @unique @db.Uuid
+  appealId      String?     @unique @db.Uuid
+  issuedById    String?     @db.Uuid
+  amount        Decimal     @db.Decimal(12, 2)
+  signatureHash String
+  metadata      Json
+  issuedAt      DateTime    @default(now())
+
+  violation Violation @relation(fields: [violationId], references: [id])
+  payment   Payment?  @relation(fields: [paymentId], references: [id])
+  appeal    Appeal?   @relation(fields: [appealId], references: [id])
+  issuedBy  User?     @relation(fields: [issuedById], references: [id])
+
+  @@index([receiptNumber])
+  @@index([violationId])
+}
+
+model AuditLog {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId    String?       @db.Uuid
+  actorRole  Role?
+  actorName  String?
+  action     String
+  entityType String
+  entityId   String?
+  severity   AuditSeverity @default(INFO)
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime      @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([severity, createdAt])
+  @@index([action, createdAt])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("system_settings")
+}
