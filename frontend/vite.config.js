@@ -15,4 +15,9 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    allowedHosts: [
+      'https://traffic-violation-frontend.onrender.com'
+    ],
+  }
 })
