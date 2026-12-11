@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     allowedHosts: [
-      'https://traffic-violation-frontend.onrender.com'
+      'https://traffic-violation-frontend.onrender.com',
+      'https://haqqak-taarif.onrender.com',
     ],
     proxy: {
       '/api': {
@@ -17,7 +18,8 @@ export default defineConfig({
   },
   preview: {
     allowedHosts: [
-      'https://traffic-violation-frontend.onrender.com'
+      'https://traffic-violation-frontend.onrender.com',
+      'https://haqqak-taarif.onrender.com',
     ],
   }
 })
