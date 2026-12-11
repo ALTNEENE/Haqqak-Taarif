@@ -13,8 +13,11 @@ export function AppShell({ children, subtitle }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
+    const currentRole = user?.role;
     logout();
-    navigate('/');
+    if (currentRole === 'ADMIN') navigate('/admin/login');
+    else if (currentRole === 'OFFICER') navigate('/officer/login');
+    else navigate('/');
   };
 
   return (
